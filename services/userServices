@@ -1,0 +1,57 @@
+package services
+
+import (
+	"filter-pagination-statistic/database"
+	"filter-pagination-statistic/models"
+)
+
+func GetUsers(page, limit int, search string) ([]models.User, int, error) {
+	offset := (page - 1) * limit
+
+	query := `
+		SELECT id, name, email, age 
+		FROM users
+		WHERE ($1 = '' OR name ILIKE '%' || $1 || '%')
+		ORDER BY id
+		LIMIT $2 OFFSET $3
+	`
+
+	rows, err := database.DB.Query(query, search, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var users []models.User
+	for rows.Next() {
+		var u models.User
+		if err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.Age); err != nil {
+			return nil, 0, err
+		}
+		users = append(users, u)
+	}
+
+	var total int
+	err = database.DB.QueryRow(
+		`SELECT COUNT(*) FROM users WHERE ($1 = '' OR name ILIKE '%' || $1 || '%')`,
+		search,
+	).Scan(&total)
+
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return users, total, nil
+}
+
+func GetUserStats() (map[string]int, error) {
+	var total int
+	err := database.DB.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&total)
+	if err != nil {
+		return nil, err
+	}
+
+	return map[string]int{
+		"total_users": total,
+	}, nil
+}
